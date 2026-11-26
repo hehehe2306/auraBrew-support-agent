@@ -95,5 +95,70 @@ class Compare(unittest.TestCase):
             self.assertNotIn(w, text)
 
 
+def no_cross_summary():
+    """假帳戶：持倉很小，跌到 0 超額流動性仍為正，破線距離不適用。"""
+    return summary(gross_position_value=15000.0, maintenance_margin=4500.0, initial_margin=5000.0,
+                   available_funds=95000.0, excess_liquidity=95500.0, buying_power=380000.0)
+
+
+NA_STRESS = {"d_star_el_pct": None, "not_applicable_reason": "d* ≥ 1"}
+
+
+class NotApplicableVersusMissing(unittest.TestCase):
+    def d_row(self, audit, stress):
+        rows, notes = cc.compare(audit, metrics(), stress)
+        return rows[2], notes
+
+    def test_export_marks_not_applicable(self):
+        e = cc.export(no_cross_summary(), "2026-11-24")
+        self.assertEqual(e["status"], {"leverage": "ok", "cushion_pct": "ok", "d_star_pct": "na"})
+
+    def test_export_marks_missing(self):
+        s = summary()
+        del s["gross_position_value"]
+        e = cc.export(s, "2026-11-24")
+        self.assertEqual(e["status"], {"leverage": "missing", "cushion_pct": "missing", "d_star_pct": "missing"})
+
+    def test_non_positive_net_liquidation_is_not_applicable(self):
+        e = cc.export(summary(net_liquidation=0.0), "2026-11-24")
+        self.assertEqual(e["status"]["leverage"], "na")
+        self.assertEqual(e["status"]["cushion_pct"], "na")
+
+    def test_both_not_applicable_with_reasons(self):
+        row, notes = self.d_row(cc.export(no_cross_summary(), "2026-11-24"), NA_STRESS)
+        self.assertEqual(row[1:], ("不適用", "不適用", None, "都不適用（沒有數字可比）"))
+        self.assertTrue(any("d* ≥ 1" in n and "跌到 0" in n for n in notes))
+
+    def test_null_without_reason_is_missing(self):
+        row, _ = self.d_row(cc.export(no_cross_summary(), "2026-11-24"),
+                            {"d_star_el_pct": None, "not_applicable_reason": None})
+        self.assertEqual(row[1:], ("不適用", "未取得", None, "未取得"))
+
+    def test_absent_stress_file_is_missing(self):
+        row, _ = self.d_row(cc.export(no_cross_summary(), "2026-11-24"), None)
+        self.assertEqual(row[2], "未取得")
+        self.assertEqual(row[4], "未取得")
+
+    def test_number_against_not_applicable_is_flagged(self):
+        row, _ = self.d_row(cc.export(summary(), "2026-11-24"), NA_STRESS)
+        self.assertEqual(row[4], "適用性不一致")
+        row, _ = self.d_row(cc.export(no_cross_summary(), "2026-11-24"), {"d_star_el_pct": 55.0})
+        self.assertEqual(row[4], "適用性不一致")
+
+    def test_old_json_without_status_not_applicable(self):
+        audit = cc.export(no_cross_summary(), "2026-11-24")
+        del audit["status"]
+        row, _ = self.d_row(audit, NA_STRESS)
+        self.assertEqual(row[1], "不適用")
+
+    def test_old_json_without_status_missing_field(self):
+        s = summary()
+        del s["gross_position_value"]
+        audit = cc.export(s, "2026-11-24")
+        del audit["status"]
+        row, _ = self.d_row(audit, NA_STRESS)
+        self.assertEqual(row[1], "未取得")
+
+
 if __name__ == "__main__":
     unittest.main()
