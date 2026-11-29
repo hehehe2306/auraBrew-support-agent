@@ -66,7 +66,7 @@ python experiments/check_facts.py
 - 指示 = 本檔。
 - 背景資訊 = `knowledge/` 與 `docs/drafts/IBKR*.md`(IBKR 背景檔尚未整理成一組)。
 - 記憶 = Claude 的專案記憶(本專案與 `ibkr-agent` 各有一組)。
-- 排程 = 三個 Claude 排程任務:週二到週六 06:30 Python 驗算(本專案,只存比例)、07:30 `ibkr-agent` 健檢→壓力測試→趨勢→兩邊互相稽查、每週日對照檢核清單。
+- 排程 = 兩個 Claude 排程任務:週二到週六 07:30 `ibkr-agent` 健檢→壓力測試→趨勢→Python 驗算讀同一份快照(只存比例到本專案 `data/margin_reports/`)→兩邊互相稽查、每週日對照檢核清單。原本 06:30 的 Python 驗算排程 2026-11-29 停用(兩邊各讀一次帳戶,讀到的不是同一份資料;快照由 `ibkr-agent` 的 hook 存,見其 README)。
 - 另需:網頁互動 + 資料寫進老師給的 Google Sheet(2026-11-23 已部署並用自己的測試 Sheet 實測;老師的 Sheet 待問)。
 
 ## 還沒決定、不要自己決定
