@@ -43,6 +43,13 @@ def cushion(s):
     return s["excess_liquidity"] / nlv if nlv > 0 else None
 
 
+def maintenance_ratio(s):
+    """維持率：ELV / 維持保證金（使用者 2026-12-01 確認的算法，不是 IBKR 的欄位）。1 代表 ELV 剛好等於維持保證金。
+    維持保證金 <= 0 回 None。沒有放進 assess()，所以每日互相稽查的輸出不變。"""
+    mm = s["maintenance_margin"]
+    return s["equity_with_loan_value"] / mm if mm > 0 else None
+
+
 def drop_to_zero_excess(s):
     """持倉同比例下跌多少，超額流動性會降到 0。
 

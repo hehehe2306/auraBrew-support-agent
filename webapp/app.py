@@ -26,18 +26,24 @@ with st.form("inputs"):
     for i, (name, label, helptext) in enumerate(logic.FIELDS):
         default = "" if name not in preset else f"{preset[name]:,.0f}"
         raw[name] = cols[i % 2].text_input(label, value=default, help=helptext, key=f"{example}-{name}")
+    beta_default = str(logic.EXAMPLE_BETAS[example]) if example in logic.EXAMPLE_BETAS else ""
+    beta_raw = st.text_input(
+        "持倉加權平均 Beta（選填）", value=beta_default, key=f"{example}-beta",
+        help="模型假設：大盤漲跌 1% 時，持倉平均漲跌幾 %（以持倉市值加權）。沒填就不算風險係數。請填假設值。")
     nickname = st.text_input("暱稱（選填，不要填信箱或真名）", max_chars=logic.NICKNAME_MAX)
     submitted = st.form_submit_button("驗算")
 
 if submitted:
     values, errors = logic.parse_inputs(raw)
+    beta, beta_errors = logic.parse_beta(beta_raw)
+    errors += beta_errors
     if errors:
         st.error("有欄位需要修正，沒有計算也沒有記錄：\n\n" + "\n".join("- " + e for e in errors))
     else:
-        result = logic.run(values)
+        result = logic.run(values, beta)
         for line in logic.summary_lines(result):
             st.write(line)
-        st.caption("簡化模型：所有持倉同比例下跌、維持保證金與持倉市值成正比；不是券商的演算法，也不能預測會不會被強制平倉。")
+        st.caption("簡化模型：所有持倉同比例下跌、維持保證金與持倉市值成正比；風險係數另外假設持倉跌幅 = Beta × 大盤跌幅。不是券商的演算法，也不能預測會不會被強制平倉。")
 
         # 寫入走 Apps Script 網頁應用程式（webapp/apps_script.gs），不需要服務帳戶金鑰。
         try:

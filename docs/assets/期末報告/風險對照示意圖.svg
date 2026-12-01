@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1360" height="800" viewBox="0 0 680 400" font-family="'Microsoft JhengHei','Noto Sans TC',sans-serif">
+<title>風險對照示意圖(假數字)</title>
+<desc>兩個淨值相同的假帳戶,比較流動性、維持率、槓桿、風險係數,以及大盤跌多少時超額流動性歸零。不是實際畫面。</desc>
+<rect width="680" height="400" fill="#FFFFFF"/>
+<text x="20" y="24" font-size="13" font-weight="700" fill="#854F0B">示意圖・全部是假數字・不是實際畫面</text>
+<text x="20" y="54" font-size="20" font-weight="700" fill="#2C2C2A">淨值一樣是 100,000,能承受的跌幅差很多</text>
+
+<!-- 兩欄底色 -->
+<rect x="300" y="68" width="172" height="288" rx="8" fill="#E6F1FB" stroke="#185FA5" stroke-width="0.5"/>
+<rect x="488" y="68" width="172" height="288" rx="8" fill="#FAEEDA" stroke="#854F0B" stroke-width="0.5"/>
+
+<g text-anchor="middle">
+<text x="386" y="90" font-size="14" font-weight="700" fill="#0C447C">帳戶 A</text>
+<text x="386" y="108" font-size="12" fill="#0C447C">持倉 150,000・Beta 1.0</text>
+<text x="574" y="90" font-size="14" font-weight="700" fill="#633806">帳戶 B</text>
+<text x="574" y="108" font-size="12" fill="#633806">持倉 300,000・Beta 1.5</text>
+</g>
+
+<g stroke="#B4B2A9" stroke-width="0.5">
+<path d="M20 120H660M20 164H660M20 208H660M20 252H660M20 296H660"/>
+</g>
+
+<g font-size="14" font-weight="700" fill="#444441">
+<text x="20" y="138">流動性</text><text x="20" y="182">維持率</text><text x="20" y="226">槓桿</text><text x="20" y="270">風險係數</text>
+<text x="20" y="320">大盤跌多少,</text><text x="20" y="340">超額流動性歸零?</text>
+</g>
+<g font-size="12" fill="#5F5E5A">
+<text x="20" y="156">超額流動性 ÷ 淨值</text><text x="20" y="200">ELV ÷ 維持保證金</text><text x="20" y="244">持倉總市值 ÷ 淨值</text><text x="20" y="288">槓桿 × 持倉加權平均 Beta</text>
+</g>
+
+<g font-size="18" font-weight="700" text-anchor="middle">
+<g fill="#0C447C"><text x="386" y="149">62.5%</text><text x="386" y="193">266.7%</text><text x="386" y="237">1.50 倍</text><text x="386" y="281">1.50</text></g>
+<g fill="#633806"><text x="574" y="149">15.0%</text><text x="574" y="193">117.6%</text><text x="574" y="237">3.00 倍</text><text x="574" y="281">4.50</text></g>
+</g>
+<g font-size="30" font-weight="700" text-anchor="middle">
+<text x="386" y="338" fill="#0C447C">約 55.6%</text><text x="574" y="338" fill="#633806">約 4.7%</text>
+</g>
+<text x="20" y="376" font-size="12" fill="#5F5E5A">簡化模型粗估(多頭、持倉跌幅 = Beta × 大盤跌幅、維持保證金與市值成正比),不是強制平倉預測。</text>
+<text x="20" y="393" font-size="12" fill="#5F5E5A">多高算太高由人決定,不給投資建議。</text>
+</svg>

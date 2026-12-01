@@ -3,12 +3,13 @@
 
 不讀任何真實帳戶、不呼叫模型、不給投資建議。網頁上會提醒使用者只輸入假數字；程式無法分辨數字真假。
 """
+import math
 import sys
 from datetime import datetime, timezone, timedelta
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from experiments import check_margin, stress_margin  # noqa: E402
+from experiments import check_margin, risk_coefficient, stress_margin  # noqa: E402
 
 # (欄位名, 中文標籤, 說明) —— 欄位名與 IBKR 連接器 get_account_summary 一致
 FIELDS = [
@@ -36,6 +37,9 @@ EXAMPLES = {
                    buying_power=40000, gross_position_value=300000),
 }
 
+# 各範例的持倉加權平均 Beta（假數字，不是任何標的的實際 Beta）
+EXAMPLE_BETAS = {"全部對得上": 1.0, "超額流動性對不上": 1.0, "離破線很近": 1.5}
+
 NICKNAME_MAX = 20
 TAIPEI = timezone(timedelta(hours=8))
 
@@ -55,17 +59,40 @@ def parse_inputs(raw):
     return values, errors
 
 
-def run(values):
-    """用 experiments/ 的驗算算出結果。values 必須包含全部欄位（先過 parse_inputs）。"""
+def parse_beta(raw):
+    """Beta 選填。空白回 (None, [])，不補成 1；不是有限數字就列成錯誤。"""
+    text = "" if raw is None else str(raw).strip()
+    if text == "":
+        return None, []
+    try:
+        beta = float(text)
+    except ValueError:
+        beta = math.nan
+    if not math.isfinite(beta):
+        return None, [f"持倉加權平均 Beta：不是數字（{raw}）"]
+    return beta, []
+
+
+def run(values, beta=None):
+    """用 experiments/ 的驗算算出結果。values 必須包含全部欄位（先過 parse_inputs）；沒給 beta 就不算風險係數。"""
     problems = check_margin.check(values)
     r = stress_margin.assess(values)
+    coef, market_drop, market_note = None, None, "未提供 Beta"
+    if beta is not None:
+        coef = risk_coefficient.coefficient(values, beta)
+        market_drop, market_note = risk_coefficient.market_drop_to_zero(values, beta)
     return {
         "problems": problems,
         "warnings": check_margin.warnings(values),
         "leverage": r.get("leverage"),
         "cushion": r.get("cushion"),
+        "maintenance_ratio": stress_margin.maintenance_ratio(values),
         "drop_to_zero": r.get("drop_to_zero"),
         "drop_note": r.get("drop_note", ""),
+        "beta": beta,
+        "risk_coefficient": coef,
+        "market_drop": market_drop,
+        "market_note": market_note,
     }
 
 
@@ -81,10 +108,21 @@ def summary_lines(result):
     lev, cus, d = result["leverage"], result["cushion"], result["drop_to_zero"]
     out.append("槓桿（持倉總市值 ÷ 淨值）：" + ("無法計算" if lev is None else f"{lev:.2f}"))
     out.append("保證金緩衝（超額流動性 ÷ 淨值）：" + ("無法計算" if cus is None else f"{cus:.1%}"))
+    mr = result["maintenance_ratio"]
+    out.append("維持率（ELV ÷ 維持保證金）：" + ("不適用（維持保證金不大於 0）" if mr is None else f"{mr:.1%}"))
     if d is None:
         out.append(f"持倉同比例下跌多少，超額流動性會降到 0：不適用（{result['drop_note']}）")
     else:
         out.append(f"持倉同比例下跌多少，超額流動性會降到 0（簡化模型的粗估）：{d:.1%}")
+    if result["beta"] is None:
+        out.append("風險係數（槓桿 × 持倉加權平均 Beta）：不計算（未提供 Beta）")
+        return out
+    coef, m = result["risk_coefficient"], result["market_drop"]
+    out.append("風險係數（槓桿 × 持倉加權平均 Beta）：" + ("無法計算" if coef is None else f"{coef:.2f}"))
+    if m is None:
+        out.append(f"大盤下跌多少，超額流動性會降到 0：不適用（{result['market_note']}）")
+    else:
+        out.append(f"大盤下跌多少，超額流動性會降到 0（簡化模型的粗估）：{m:.1%}")
     return out
 
 
@@ -97,7 +135,9 @@ def clean_nickname(nickname):
 
 
 SHEET_HEADER = (["時間（台北）", "暱稱"] + [label for _, label, _ in FIELDS]
-                + ["欄位檢查", "對不上的項目", "槓桿", "緩衝%", "破線距離%"])
+                + ["欄位檢查", "對不上的項目", "槓桿", "緩衝%", "破線距離%"]
+                # 2026-12-01 新增；只能加在最後，Sheet 已有的資料才不會錯位
+                + ["維持率%", "持倉加權 Beta", "風險係數", "大盤破線距離%"])
 
 
 def sheet_row(values, result, nickname="", now=None):
@@ -105,12 +145,18 @@ def sheet_row(values, result, nickname="", now=None):
     now = now or datetime.now(TAIPEI)
     failed = [p.split("]")[0].lstrip("[") for p in result["problems"]]
     lev, cus, d = result["leverage"], result["cushion"], result["drop_to_zero"]
+    mr = result["maintenance_ratio"]
+    beta, coef, m = result["beta"], result["risk_coefficient"], result["market_drop"]
     return ([now.strftime("%Y-%m-%d %H:%M:%S"), clean_nickname(nickname)]
             + [values[n] for n in FIELD_NAMES]
             + ["通過" if not failed else "不通過", "、".join(failed),
                "" if lev is None else round(lev, 4),
                "" if cus is None else round(cus * 100, 2),
-               "" if d is None else round(d * 100, 2)])
+               "" if d is None else round(d * 100, 2),
+               "" if mr is None else round(mr * 100, 2),
+               "" if beta is None else beta,
+               "" if coef is None else round(coef, 4),
+               "" if m is None else round(m * 100, 2)])
 
 
 def sheet_payload(values, result, nickname, token, now=None):

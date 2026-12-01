@@ -19,13 +19,15 @@
 - 以**帳戶資金流動性**為中心(老師的指引):流動性 → 維持保證金 → 購買力是一條因果鏈,是最值得驗算的地方。
 - 驗算程式只能證明「欄位彼此對得上」,不能證明 IBKR 的保證金比例本身正確。寫文件時不要說成「證明正確」。
 - 壓力測試的模型是簡化假設(多頭、同比例下跌、維持保證金成正比),不是 IBKR 的演算法,結果是粗估,不是會不會被強平的預測。
-- **風險係數**:老師要求但定義未確認(可能是帳戶層面風險指標,也可能是 Beta)。**沒問清楚前不要自己定義。**
+- **維持率**(2026-12-01 使用者確認):ELV ÷ 維持保證金,在 `stress_margin.py`。網頁有用到(還沒部署),每日排程沒有。不要寫成 IBKR 的欄位。
+- **風險係數**(2026-12-01 使用者選定):Σ(持倉市值 × Beta)÷ 淨值 = 槓桿 × 持倉加權平均 Beta。老師對「帳戶指標還是 Beta」的回覆是「自己問ai」,所以這是使用者選的定義,不要寫成老師或 IBKR 的定義。只適用簡化模型(多頭、持倉跌幅 = Beta × 大盤跌幅)。**真實持倉的 Beta 用哪個指數、哪段期間還沒決定,不要自己決定。**
 
 ## 資料夾
 
 | 路徑 | 內容 |
 | --- | --- |
 | `experiments/check_margin.py`、`stress_margin.py` | IBKR 保證金欄位稽查與壓力測試(只用標準函式庫) |
+| `experiments/risk_coefficient.py` | 風險係數(槓桿調整後 Beta)與大盤破線距離;Beta 由呼叫者給,程式不抓資料。練習網頁有用到(2026-12-01 完成,還沒部署),每日排程沒有 |
 | `experiments/check_fx_margin.py` | 外匯餘額保證金驗算(照 IBKR 知識庫 KB970 範例;只驗官方範例那一種情況,折減率由呼叫者給) |
 | `experiments/guardrail.py` | 程式版前端護欄(詞表比對、隨機標籤隔離、LLM 輸出格式錯誤時封鎖);不呼叫模型,詞表由呼叫者給 |
 | `experiments/cross_check.py` | 兩個獨立算法互相稽查:把 Python 驗算的比例(只有比例與通過/不通過)和 ibkr-agent 的 metrics/stress JSON 逐項比對;容許差暫定 |
@@ -41,7 +43,7 @@
 ## 怎麼跑
 
 ```
-python -m unittest experiments.test_check_margin experiments.test_stress_margin experiments.test_check_facts experiments.test_check_fx_margin experiments.test_guardrail experiments.test_cross_check webapp.test_logic -v
+python -m unittest experiments.test_check_margin experiments.test_stress_margin experiments.test_check_facts experiments.test_check_fx_margin experiments.test_guardrail experiments.test_cross_check experiments.test_risk_coefficient webapp.test_logic -v
 python experiments/check_margin.py summary.json
 python experiments/check_facts.py
 ```
@@ -52,6 +54,7 @@ python experiments/check_facts.py
 
 ## 寫學習文件時(對照 `docs/老師評語_繳交檢核清單.md`)
 
+- **期末報告(2026-12-01 起)先放用途和實際畫面,再放真實用戶回饋,最後才寫技術設計。**老師說不要一開頭就講技術;沒有回饋就寫沒有,不要編。這一點優先於下面的「截圖放文末」。
 - **結論放第一段**(3～5 句:做了什麼實驗、什麼反直覺的發現、最終結論),關鍵處粗體。
 - **先思想、後求證**:截圖放文末附圖;開頭簡要重述期末專題目標。
 - 專有名詞用自己的話定義,說明名詞關聯。標明**查證**(讀過來源)與**推論**(自己的判斷);沒讀過原文的不要寫成讀過。
@@ -71,7 +74,7 @@ python experiments/check_facts.py
 
 ## 還沒決定、不要自己決定
 
-- 風險係數的定義(待問老師)。
+- 真實持倉的 Beta:用哪個指數、哪段期間;要不要放進每日排程。
 - 期末主體是否確定用 Claude Code(`ibkr-agent`)。
 - 練習網頁寫進哪一份 Sheet、欄位格式(待問老師);每日比例能不能放進共用 Sheet。
 

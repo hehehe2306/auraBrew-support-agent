@@ -72,6 +72,17 @@ class StressMargin(unittest.TestCase):
         # NLV 與 ELV 不同時才分得出分母：62500 / 125000 = 0.5（若誤用 ELV 會是 0.625）
         self.assertAlmostEqual(sm.cushion(levered(net_liquidation=125000.0)), 0.5)
 
+    def test_maintenance_ratio_uses_elv_not_nlv(self):
+        # NLV 與 ELV 不同時才分得出分子：75000 / 37500 = 2.0（若誤用 NLV 會是 2.67）
+        self.assertAlmostEqual(sm.maintenance_ratio(levered(equity_with_loan_value=75000.0)), 2.0)
+
+    def test_maintenance_ratio_is_one_when_excess_is_zero(self):
+        # ELV = 維持保證金時，超額流動性剛好是 0
+        self.assertAlmostEqual(sm.maintenance_ratio(levered(equity_with_loan_value=37500.0)), 1.0)
+
+    def test_maintenance_ratio_without_margin_requirement_is_none(self):
+        self.assertIsNone(sm.maintenance_ratio(levered(maintenance_margin=0.0)))
+
     def test_reported_leverage_mismatch_is_flagged(self):
         r = sm.assess(levered(leverage="3.0"))
         self.assertEqual(len(r["notes"]), 1)

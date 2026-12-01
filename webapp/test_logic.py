@@ -89,5 +89,66 @@ class Payload(unittest.TestCase):
         json.dumps(p, ensure_ascii=False)  # 要能轉成 JSON 送出
 
 
+class MaintenanceRatio(unittest.TestCase):
+    def test_examples_match_hand_calculation_even_without_beta(self):
+        # 100000/37500 = 266.7%；100000/85000 = 117.6%
+        for name, want in (("全部對得上", "266.7%"), ("離破線很近", "117.6%")):
+            text = "\n".join(logic.summary_lines(logic.run(logic.EXAMPLES[name])))
+            self.assertIn("維持率（ELV ÷ 維持保證金）：" + want, text)
+
+    def test_zero_margin_is_not_applicable_and_blank_in_sheet(self):
+        ex = dict(logic.EXAMPLES["全部對得上"], maintenance_margin=0, excess_liquidity=100000)
+        r = logic.run(ex)
+        self.assertIn("維持率（ELV ÷ 維持保證金）：不適用", "\n".join(logic.summary_lines(r)))
+        self.assertEqual(logic.sheet_row(ex, r)[15], "")
+
+
+class RiskCoefficient(unittest.TestCase):
+    def test_near_break_example_with_its_beta(self):
+        # 槓桿 3 × Beta 1.5 = 4.5；大盤破線距離 = 15000/215000/1.5 = 4.65%
+        name = "離破線很近"
+        r = logic.run(logic.EXAMPLES[name], logic.EXAMPLE_BETAS[name])
+        self.assertAlmostEqual(r["risk_coefficient"], 4.5)
+        self.assertAlmostEqual(r["market_drop"], 15000 / 215000 / 1.5)
+        text = "\n".join(logic.summary_lines(r))
+        self.assertIn("4.50", text)
+        self.assertIn("4.7%", text)
+
+    def test_every_example_has_a_beta(self):
+        self.assertEqual(set(logic.EXAMPLE_BETAS), set(logic.EXAMPLES))
+
+    def test_blank_beta_is_not_filled_in(self):
+        self.assertEqual(logic.parse_beta("  "), (None, []))
+        r = logic.run(logic.EXAMPLES["全部對得上"])
+        self.assertIsNone(r["risk_coefficient"])
+        self.assertIn("未提供 Beta", "\n".join(logic.summary_lines(r)))
+
+    def test_zero_beta_is_a_value_not_blank(self):
+        self.assertEqual(logic.parse_beta("0"), (0.0, []))
+        r = logic.run(logic.EXAMPLES["全部對得上"], 0.0)
+        self.assertEqual(r["risk_coefficient"], 0.0)
+        self.assertNotIn("未提供 Beta", "\n".join(logic.summary_lines(r)))
+
+    def test_non_numeric_or_non_finite_beta_is_error(self):
+        for bad in ("很高", "nan", "inf"):
+            beta, errors = logic.parse_beta(bad)
+            self.assertIsNone(beta)
+            self.assertEqual(len(errors), 1)
+
+    def test_sheet_columns_are_appended_at_the_end(self):
+        # 舊 Sheet 已有 15 欄資料，新欄位只能加在最後，前 15 欄不能移動
+        self.assertEqual(logic.SHEET_HEADER[14], "破線距離%")
+        self.assertEqual(logic.SHEET_HEADER[15:], ["維持率%", "持倉加權 Beta", "風險係數", "大盤破線距離%"])
+        ex = logic.EXAMPLES["離破線很近"]
+        self.assertEqual(logic.sheet_row(ex, logic.run(ex, 1.5))[15:], [117.65, 1.5, 4.5, 4.65])
+        self.assertEqual(logic.sheet_row(ex, logic.run(ex))[15:], [117.65, "", "", ""])
+
+    def test_summary_with_beta_has_no_judgement_words(self):
+        for name, ex in logic.EXAMPLES.items():
+            text = "\n".join(logic.summary_lines(logic.run(ex, logic.EXAMPLE_BETAS[name])))
+            for w in ("安全", "危險", "建議", "應該", "該買", "該賣"):
+                self.assertNotIn(w, text)
+
+
 if __name__ == "__main__":
     unittest.main()
