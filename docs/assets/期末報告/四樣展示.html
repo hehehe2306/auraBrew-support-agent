@@ -1,0 +1,179 @@
+<title>IBKR 助理四樣展示</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+/* 版面:頁首一段說明,下面四格(指示、背景資訊、記憶、排程)兩欄,手機一欄 */
+:root {
+  --bg: #f5f7f6;
+  --panel: #ffffff;
+  --fg: #1d2624;
+  --muted: #5d6b68;
+  --line: #d6dedb;
+  --accent: #1f6f66;
+  --accent-soft: #e2efed;
+  --off: #8a9592;
+  --font-body: "Noto Sans TC", "Microsoft JhengHei", "PingFang TC", sans-serif;
+  --font-mono: "JetBrains Mono", Consolas, "Courier New", monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #121816; --panel: #1a2220; --fg: #e3ebe8; --muted: #9aa8a4; --line: #2d3936;
+    --accent: #6cc4b8; --accent-soft: #20302d; --off: #6d7a77; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #121816; --panel: #1a2220; --fg: #e3ebe8; --muted: #9aa8a4; --line: #2d3936;
+  --accent: #6cc4b8; --accent-soft: #20302d; --off: #6d7a77; color-scheme: dark;
+}
+body {
+  background: var(--bg); color: var(--fg); font-family: var(--font-body);
+  font-size: 15px; line-height: 1.7;
+}
+.wrap {
+  max-width: 1120px; margin: 0 auto;
+  padding-block: 32px 48px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  display: grid; gap: 24px;
+}
+header { display: grid; gap: 8px; }
+.lead { max-width: 70ch; }
+h1 { font-size: 1.7rem; line-height: 1.3; margin: 0; text-wrap: balance; }
+.lead { margin: 0; color: var(--muted); }
+.meta { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 0; padding: 0; list-style: none; }
+.meta li { font-size: .82rem; padding: 2px 10px; border: 1px solid var(--line); border-radius: 999px; color: var(--muted); }
+.grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+@media (max-width: 760px) { .grid { grid-template-columns: minmax(0, 1fr); } }
+section {
+  background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
+  display: grid; align-content: start; gap: 12px; padding: 20px; min-width: 0;
+}
+.head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
+h2 { font-size: 1.15rem; margin: 0; color: var(--accent); }
+.where { font-family: var(--font-mono); font-size: .78rem; color: var(--muted); overflow-wrap: anywhere; }
+h3 { font-size: .8rem; letter-spacing: .06em; color: var(--muted); margin: 4px 0 0; font-weight: 500; }
+ul { margin: 0; padding-left: 1.2em; display: grid; gap: 4px; }
+code, .path { font-family: var(--font-mono); font-size: .85em; overflow-wrap: anywhere; }
+.files { list-style: none; padding: 0; }
+.files li { display: flex; flex-wrap: wrap; gap: 2px 10px; }
+.files .what { color: var(--muted); font-size: .9em; }
+.note { margin: 0; font-size: .86rem; color: var(--muted); border-top: 1px dashed var(--line); padding-top: 10px; }
+.tag { display: inline-block; font-size: .75rem; padding: 0 8px; border-radius: 4px; background: var(--accent-soft); color: var(--accent); margin-left: 4px; white-space: nowrap; }
+.tag.off { background: transparent; border: 1px solid var(--line); color: var(--off); }
+.table-wrap { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: .92rem; }
+th, td { text-align: left; vertical-align: top; padding: 8px 8px 8px 0; border-bottom: 1px solid var(--line); }
+th { font-weight: 500; color: var(--muted); font-size: .82rem; }
+td.time { white-space: nowrap; font-variant-numeric: tabular-nums; padding-right: 14px; }
+tr.off td { color: var(--off); }
+.flow { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; margin-top: 6px; padding: 0; list-style: none; }
+.flow li { font-size: .8rem; padding: 1px 8px; border: 1px solid var(--line); border-radius: 4px; }
+.flow li + li::before { content: "→ "; color: var(--muted); }
+footer { font-size: .85rem; color: var(--muted); max-width: 80ch; }
+</style>
+
+<div class="wrap">
+  <header>
+    <h1>IBKR 個人財務分析助理:指示、背景資訊、記憶、排程</h1>
+    <p class="lead">期末專題用 Claude Code 做了兩個資料夾:<code>ibkr-agent</code> 讀 IBKR 模擬帳戶、做健檢和壓力測試;<code>auraBrew-support-agent</code> 放 Python 驗算、網頁和學習文件。這頁把兩邊實際的設定整理在一起。</p>
+    <ul class="meta">
+      <li>整理日期 2026-12-02</li>
+      <li>內容依實際檔案與排程設定節錄,不是應用程式截圖</li>
+      <li>資料來源是模擬帳戶,這頁不含任何帳戶金額</li>
+    </ul>
+  </header>
+
+  <div class="grid">
+    <section aria-labelledby="h-rules">
+      <div class="head"><h2 id="h-rules">指示</h2><span class="where">兩個資料夾各自的 CLAUDE.md</span></div>
+      <h3>兩邊共同的硬性限制</h3>
+      <ul>
+        <li><strong>只讀、只分析、不下單。</strong>下單和槓桿水位由我自己決定,在 IBKR 手動操作。</li>
+        <li><strong>不給個人化投資建議。</strong>可以解釋保證金怎麼算、稽查數字有沒有算錯;不說該買、該賣、該加碼。</li>
+        <li><strong>帳戶資料不進公開 repo,也不進共用 Google Sheet。</strong>文件裡的帳戶數字優先用比例,測試只用假數字。</li>
+        <li><strong>模擬帳戶。</strong>不在文件裡把它說成真實資金帳戶。</li>
+      </ul>
+      <h3>ibkr-agent 另外的規則</h3>
+      <ul>
+        <li>每個數字都要標來源;資料不齊就寫「未取得」,不補值。</li>
+        <li>修改價格提醒、觀察清單前先說明,我同意才執行。</li>
+      </ul>
+      <p class="note">「不下單」和「寫入前先問」由 <code>.claude/settings.json</code> 的權限設定強制擋下;其餘規則只寫在文件裡,模型仍可能違反,發現時要記錄案例。</p>
+    </section>
+
+    <section aria-labelledby="h-context">
+      <div class="head"><h2 id="h-context">背景資訊</h2><span class="where">auraBrew-support-agent/ 裡的資料夾</span></div>
+      <h3>docs/drafts/(IBKR 筆記)</h3>
+      <ul class="files">
+        <li><span class="path">IBKR學習方向綱要.md</span><span class="what">IBKR 系統學習的方向與順序,對照官方頁面</span></li>
+        <li><span class="path">IBKR驗算結果.md</span><span class="what">驗算程式用模擬帳戶資料跑的結果(只寫比例)</span></li>
+        <li><span class="path">IBKR外匯保證金_讀書筆記.md</span><span class="what">讀 IBKR 知識庫的外匯保證金</span></li>
+        <li><span class="path">ibkr-agent成果對照.md</span><span class="what">ibkr-agent 和這個 repo 的成果對照</span></li>
+      </ul>
+      <h3>docs/</h3>
+      <ul class="files">
+        <li><span class="path">老師評語_繳交檢核清單.md</span><span class="what">每次寫文件前後對照</span></li>
+      </ul>
+      <h3>knowledge/(課程與客服時期)</h3>
+      <ul class="files">
+        <li><span class="path">ai_agent_course_syllabus.md</span><span class="what">課程列表</span></li>
+        <li><span class="path">aurabrew_product_manual.md、aurabrew_facts.json</span><span class="what">AuraBrew 客服練習</span></li>
+      </ul>
+      <p class="note">IBKR 的背景檔還沒整理成同一個資料夾,目前散在 <code>docs/drafts/</code>。</p>
+    </section>
+
+    <section aria-labelledby="h-memory">
+      <div class="head"><h2 id="h-memory">記憶</h2><span class="where">.claude\projects\…\memory\(在 repo 外)</span></div>
+      <p class="note" style="border:0;padding:0">每個資料夾一組。<code>MEMORY.md</code> 是索引,每次開對話自動載入;內容分檔存放。</p>
+      <h3>auraBrew-support-agent(4 則)</h3>
+      <ul>
+        <li><strong>專題硬性限制</strong>:只讀不下單、不給投資建議、帳戶資料不進公開 repo、不用 Coze</li>
+        <li><strong>老師評語重點</strong>:格式、期末展示要求(先用途與畫面、再回饋、後技術)</li>
+        <li><strong>專案現況與待決定</strong>:驗算進度、未決項、排程</li>
+        <li><strong>進度說明用繁中</strong>:執行過程的說明也用繁體中文<span class="tag">12/2 新增</span></li>
+      </ul>
+      <h3>ibkr-agent(4 則)</h3>
+      <ul>
+        <li><strong>硬性限制</strong>:只讀不下單、模擬帳戶、帳戶金額不進記憶</li>
+        <li><strong>待決與原因未明</strong>:外匯範圍、已實現損益、超額流動性的差額等</li>
+        <li><strong>測試教訓</strong>:在哪個資料夾啟動才會載入設定、手動加總不可靠</li>
+        <li><strong>模擬帳戶故障與重新開始</strong>:11/25 故障後持倉清空,11/26 起重新記錄、趨勢重算</li>
+      </ul>
+      <p class="note">ibkr-agent 的「待決」那則還列著風險係數;它的算法 12/1 已經選定(槓桿 × 持倉加權 Beta),這則記憶還沒更新。</p>
+    </section>
+
+    <section aria-labelledby="h-schedule">
+      <div class="head"><h2 id="h-schedule">排程</h2><span class="where">Claude 排程任務(台灣時間)</span></div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>時間</th><th>做什麼</th></tr></thead>
+          <tbody>
+            <tr>
+              <td class="time">週二～週六 07:30<span class="tag">啟用</span></td>
+              <td>美股收盤後,在 ibkr-agent 讀一次帳戶,存成快照,再依序執行:
+                <ul class="flow" aria-label="流程">
+                  <li>帳戶健檢</li><li>壓力測試(跌 10%、20%、30%)</li><li>跨日趨勢</li><li>Python 驗算讀同一份快照</li><li>兩邊互相稽查</li>
+                </ul>
+                只把比例存到 <code>data/margin_reports/</code>;只讀不下單。</td>
+            </tr>
+            <tr>
+              <td class="time">每週日 20:00<span class="tag">啟用</span></td>
+              <td>對照檢核清單,列出待辦和學習文件的缺口;不碰帳戶。</td>
+            </tr>
+            <tr class="off">
+              <td class="time">週二～週六 06:30<span class="tag off">11/29 停用</span></td>
+              <td>原本的 Python 驗算。它和 07:30 各讀一次帳戶,讀到的不是同一份資料,所以改成讀 07:30 的快照。</td>
+            </tr>
+            <tr class="off">
+              <td class="time">11/24、11/25 各一次<span class="tag off">已執行</span></td>
+              <td>一次性驗證應計利息的對帳差額。</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+
+  <footer>維持率和風險係數目前只在網頁計算,還沒放進每日排程(待決定)。這頁只說明系統怎麼設定,不是投資建議。</footer>
+</div>
