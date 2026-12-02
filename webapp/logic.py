@@ -9,7 +9,7 @@ from datetime import datetime, timezone, timedelta
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from experiments import check_margin, risk_coefficient, stress_margin  # noqa: E402
+from experiments import check_margin, portfolio_beta, risk_coefficient, stress_margin  # noqa: E402
 
 # (欄位名, 中文標籤, 說明) —— 欄位名與 IBKR 連接器 get_account_summary 一致
 FIELDS = [
@@ -71,6 +71,27 @@ def parse_beta(raw):
     if not math.isfinite(beta):
         return None, [f"持倉加權平均 Beta：不是數字（{raw}）"]
     return beta, []
+
+
+MODE_DIRECT = "直接填持倉加權 Beta"
+MODE_HOLDINGS = "用持倉明細計算"
+MAX_HOLDINGS = 5
+
+
+def resolve_beta(mode, beta_raw, holdings):
+    """依選的方式取得加權 Beta，另一種方式填了什麼都不看。回傳 (beta, 計算過程, 錯誤)。
+
+    holdings：[(名稱, 占比, Beta), ...] 文字。明細只用來計算和顯示，不會進 sheet_row。
+    """
+    if mode != MODE_HOLDINGS:
+        beta, errors = parse_beta(beta_raw)
+        return beta, [], errors
+    rows, errors = portfolio_beta.parse_holdings(holdings)
+    if errors:
+        return None, [], errors
+    beta = round(portfolio_beta.weighted_beta(rows), 4)
+    steps = [f"{name}：{w:g}% × {b:g} = {w / 100 * b:.4f}" for name, w, b in rows]
+    return beta, steps + [f"持倉加權平均 Beta（加總）：{beta:g}"], []
 
 
 def run(values, beta=None):

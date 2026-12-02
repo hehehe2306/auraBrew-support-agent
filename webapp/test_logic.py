@@ -150,5 +150,37 @@ class RiskCoefficient(unittest.TestCase):
                 self.assertNotIn(w, text)
 
 
+class HoldingsMode(unittest.TestCase):
+    ROWS = [("股票甲", "60", "1.8"), ("股票乙", "40", "0.9"), ("", "", "")]
+
+    def test_holdings_mode_computes_weighted_beta_and_shows_steps(self):
+        beta, steps, errors = logic.resolve_beta(logic.MODE_HOLDINGS, "", self.ROWS)
+        self.assertEqual(errors, [])
+        self.assertEqual(beta, 1.44)  # 去掉浮點尾數，Sheet 才不會出現 1.4400000000000002
+        self.assertEqual(len(steps), 3)
+        self.assertIn("股票甲", steps[0])
+        self.assertIn("1.44", steps[-1])
+
+    def test_only_the_selected_mode_is_used(self):
+        self.assertEqual(logic.resolve_beta(logic.MODE_DIRECT, "1.5", [("壞", "x", "x")]), (1.5, [], []))
+        self.assertEqual(logic.resolve_beta(logic.MODE_HOLDINGS, "亂填", self.ROWS)[0], 1.44)
+
+    def test_holdings_error_gives_no_beta(self):
+        beta, steps, errors = logic.resolve_beta(logic.MODE_HOLDINGS, "1.5", [("股票甲", "60", "1.8")])
+        self.assertIsNone(beta)
+        self.assertEqual(steps, [])
+        self.assertTrue(errors)
+
+    def test_holdings_never_reach_the_sheet(self):
+        import json
+        ex = logic.EXAMPLES["離破線很近"]
+        rows = [("ZZTOP", "61.7", "1.8"), ("QQFAKE", "38.3", "0.9")]
+        beta, _, _ = logic.resolve_beta(logic.MODE_HOLDINGS, "", rows)
+        text = json.dumps(logic.sheet_payload(ex, logic.run(ex, beta), "", "t", now=datetime(2026, 12, 2)))
+        for secret in ("ZZTOP", "QQFAKE", "61.7", "38.3"):
+            self.assertNotIn(secret, text)
+        self.assertEqual(len(logic.SHEET_HEADER), 19)
+
+
 if __name__ == "__main__":
     unittest.main()

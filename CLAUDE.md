@@ -19,19 +19,21 @@
 - 以**帳戶資金流動性**為中心(老師的指引):流動性 → 維持保證金 → 購買力是一條因果鏈,是最值得驗算的地方。
 - 驗算程式只能證明「欄位彼此對得上」,不能證明 IBKR 的保證金比例本身正確。寫文件時不要說成「證明正確」。
 - 壓力測試的模型是簡化假設(多頭、同比例下跌、維持保證金成正比),不是 IBKR 的演算法,結果是粗估,不是會不會被強平的預測。
-- **維持率**(2026-12-01 使用者確認):ELV ÷ 維持保證金,在 `stress_margin.py`。網頁有用到(還沒部署),每日排程沒有。不要寫成 IBKR 的欄位。
-- **風險係數**(2026-12-01 使用者選定):Σ(持倉市值 × Beta)÷ 淨值 = 槓桿 × 持倉加權平均 Beta。老師對「帳戶指標還是 Beta」的回覆是「自己問ai」,所以這是使用者選的定義,不要寫成老師或 IBKR 的定義。只適用簡化模型(多頭、持倉跌幅 = Beta × 大盤跌幅)。**真實持倉的 Beta 用哪個指數、哪段期間還沒決定,不要自己決定。**
+- **維持率**(2026-12-01 使用者確認):ELV ÷ 維持保證金,在 `stress_margin.py`。網頁有用到(2026-12-01 部署並實測),每日排程沒有。不要寫成 IBKR 的欄位。
+- **風險係數**(2026-12-01 使用者選定):Σ(持倉市值 × Beta)÷ 淨值 = 槓桿 × 持倉加權平均 Beta。老師對「帳戶指標還是 Beta」的回覆是「自己問ai」,所以這是使用者選的定義,不要寫成老師或 IBKR 的定義。只適用簡化模型(多頭、持倉跌幅 = Beta × 大盤跌幅)。**個股 Beta 暫用:對 SPY、月報酬、最多 60 個月且至少 24 個月。這是建議值,使用者還沒明確確認,之後可以改。**
 
 ## 資料夾
 
 | 路徑 | 內容 |
 | --- | --- |
 | `experiments/check_margin.py`、`stress_margin.py` | IBKR 保證金欄位稽查與壓力測試(只用標準函式庫) |
-| `experiments/risk_coefficient.py` | 風險係數(槓桿調整後 Beta)與大盤破線距離;Beta 由呼叫者給,程式不抓資料。練習網頁有用到(2026-12-01 完成,還沒部署),每日排程沒有 |
+| `experiments/risk_coefficient.py` | 風險係數(槓桿調整後 Beta)與大盤破線距離;Beta 由呼叫者給,程式不抓資料。練習網頁有用到(2026-12-01 部署並實測),每日排程沒有 |
+| `experiments/portfolio_beta.py` | 持倉加權 Beta(占比分母是持倉總市值),以及從每月還原股價算個股 Beta;不抓資料。公開和私人網頁共用 |
 | `experiments/check_fx_margin.py` | 外匯餘額保證金驗算(照 IBKR 知識庫 KB970 範例;只驗官方範例那一種情況,折減率由呼叫者給) |
 | `experiments/guardrail.py` | 程式版前端護欄(詞表比對、隨機標籤隔離、LLM 輸出格式錯誤時封鎖);不呼叫模型,詞表由呼叫者給 |
 | `experiments/cross_check.py` | 兩個獨立算法互相稽查:把 Python 驗算的比例(只有比例與通過/不通過)和 ibkr-agent 的 metrics/stress JSON 逐項比對;容許差暫定 |
 | `webapp/` | 期末練習網頁(Streamlit):同學輸入假數字 → 驗算 → 寫一列到 Google Sheet;寫入走 Apps Script(`apps_script.gs`);`logic.py` 有單元測試;2026-11-23 部署後用三組範例實測寫入測試 Sheet 成功(見 `webapp/README.md`) |
+| `private_app/` | 私人網頁(使用者 2026-12-02 決定分成兩個 app):輸入代號和占比,抓股價算 Beta。來源啟動時選:直接按 Enter 用 Yahoo(非官方網址、標準函式庫、不用金鑰,2026-12-02 使用者問了之後加的),或輸入 Alpha Vantage 金鑰。**只在本機 `127.0.0.1` 執行,不能部署;金鑰只放在記憶體,不寫檔案或 Sheet。**用假股價測過;Yahoo 2026-12-02 用真實資料跑過(公開代號、測試占比),和 Yahoo 報價頁的 5 年月 Beta 差 0.02～0.03;Alpha Vantage 還沒用真實金鑰測(見 `private_app/README.md`) |
 | `experiments/check_facts.py` | AuraBrew 手冊與事實表的一致性檢查 |
 | `experiments/test_*.py` | 對應的單元測試(只用假數字) |
 | `knowledge/` | AuraBrew 手冊與事實表(客服時期);課程列表 |
@@ -43,7 +45,7 @@
 ## 怎麼跑
 
 ```
-python -m unittest experiments.test_check_margin experiments.test_stress_margin experiments.test_check_facts experiments.test_check_fx_margin experiments.test_guardrail experiments.test_cross_check experiments.test_risk_coefficient webapp.test_logic -v
+python -m unittest experiments.test_check_margin experiments.test_stress_margin experiments.test_check_facts experiments.test_check_fx_margin experiments.test_guardrail experiments.test_cross_check experiments.test_risk_coefficient experiments.test_portfolio_beta webapp.test_logic private_app.test_private_app -v
 python experiments/check_margin.py summary.json
 python experiments/check_facts.py
 ```
@@ -74,11 +76,12 @@ python experiments/check_facts.py
 
 ## 還沒決定、不要自己決定
 
-- 真實持倉的 Beta:用哪個指數、哪段期間;要不要放進每日排程。
+- 個股 Beta 的算法(暫用 SPY、24～60 個月月報酬)是否定案;維持率和風險係數要不要放進每日排程。
 - 期末主體是否確定用 Claude Code(`ibkr-agent`)。
 - 練習網頁寫進哪一份 Sheet、欄位格式(待問老師);每日比例能不能放進共用 Sheet。
 
 ## 已決定(補記)
 
+- 2026-12-02:**分成兩個 app**(使用者決定)。公開網頁由使用者自己填 Beta,**不抓股價**;自動抓股價只放在私人網頁,因為沒有找到明確允許公開網頁共用的免費個股資料。
 - 2026-11-19:**外匯可以納入專題**(使用者決定;老師 11/18 建議研究外匯)。範圍:**讀懂、驗算、當資料面三者都要**(2026-11-19 使用者決定);驗算程式與資料來源怎麼做還沒定。讀書筆記見 `docs/drafts/IBKR外匯保證金_讀書筆記.md`。外匯下單仍由使用者本人手動,Agent 與程式不下單。
 - 2026-11-23:**期末網頁採「練習型」+ Streamlit Community Cloud**(使用者決定)。同學輸入**假的**帳戶摘要數字,網頁用 `experiments/` 的驗算算出結果,寫一列到 Google Sheet;不碰真實帳戶、不呼叫模型。對話型(網頁上問 Agent)放第二階段。選項比較見 `docs/drafts/期末網頁與GoogleSheet_選項.md`。
