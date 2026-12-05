@@ -65,6 +65,12 @@ def export(summary, date):
     v = summary.get("gross_position_value")
     mm = summary.get("maintenance_margin")
     mm_ratio = (mm / v * 100) if (v and mm is not None and v > 0) else None
+    # 維持率只需要這兩欄，和壓力測試缺不缺其他欄位無關
+    if summary.get("equity_with_loan_value") is None or mm is None:
+        ratio, ratio_status = None, "missing"
+    else:
+        ratio = stress_margin.maintenance_ratio(summary)
+        ratio_status = "na" if ratio is None else "ok"
     return {
         "schema": 1,
         "date": date,
@@ -76,6 +82,8 @@ def export(summary, date):
         "d_star_note": note or None,
         "status": status,
         "mm_to_position_pct": None if mm_ratio is None else round(mm_ratio, 4),
+        "maintenance_ratio_pct": _pct(ratio),
+        "maintenance_ratio_status": ratio_status,
     }
 
 

@@ -19,15 +19,16 @@
 - 以**帳戶資金流動性**為中心(老師的指引):流動性 → 維持保證金 → 購買力是一條因果鏈,是最值得驗算的地方。
 - 驗算程式只能證明「欄位彼此對得上」,不能證明 IBKR 的保證金比例本身正確。寫文件時不要說成「證明正確」。
 - 壓力測試的模型是簡化假設(多頭、同比例下跌、維持保證金成正比),不是 IBKR 的演算法,結果是粗估,不是會不會被強平的預測。
-- **維持率**(2026-12-01 使用者確認):ELV ÷ 維持保證金,在 `stress_margin.py`。網頁有用到(2026-12-01 部署並實測),每日排程沒有。不要寫成 IBKR 的欄位。
-- **風險係數**(2026-12-01 使用者選定):Σ(持倉市值 × Beta)÷ 淨值 = 槓桿 × 持倉加權平均 Beta。老師對「帳戶指標還是 Beta」的回覆是「自己問ai」,所以這是使用者選的定義,不要寫成老師或 IBKR 的定義。只適用簡化模型(多頭、持倉跌幅 = Beta × 大盤跌幅)。**個股 Beta 暫用:對 SPY、月報酬、最多 60 個月且至少 24 個月。這是建議值,使用者還沒明確確認,之後可以改。**
+- **維持率**(2026-12-01 使用者確認):ELV ÷ 維持保證金,在 `stress_margin.py`。網頁有用到(2026-12-01 部署並實測);每日排程的比例 JSON 2026-12-05 起也輸出(使用者決定),不列入互相稽查。不要寫成 IBKR 的欄位。
+- **風險係數**(2026-12-01 使用者選定):Σ(持倉市值 × Beta)÷ 淨值 = 槓桿 × 持倉加權平均 Beta。老師對「帳戶指標還是 Beta」的回覆是「自己問ai」,所以這是使用者選的定義,不要寫成老師或 IBKR 的定義。只適用簡化模型(多頭、持倉跌幅 = Beta × 大盤跌幅)。**個股 Beta(2026-12-05 使用者定案):對 SPY、月報酬、最多 60 個月且至少 24 個月。**
+- **使用者自己的警戒線(2026-12-05):在簡化模型下,大盤跌不到 20% 超額流動性就歸零時,回頭檢查。這是個人提醒,不是安全標準,程式不下判斷。**
 
 ## 資料夾
 
 | 路徑 | 內容 |
 | --- | --- |
 | `experiments/check_margin.py`、`stress_margin.py` | IBKR 保證金欄位稽查與壓力測試(只用標準函式庫) |
-| `experiments/risk_coefficient.py` | 風險係數(槓桿調整後 Beta)與大盤破線距離;Beta 由呼叫者給,程式不抓資料。練習網頁有用到(2026-12-01 部署並實測),每日排程沒有 |
+| `experiments/risk_coefficient.py` | 風險係數(槓桿調整後 Beta)與大盤破線距離;Beta 由呼叫者給,程式不抓資料。練習網頁有用到(2026-12-01 部署並實測);每日排程 2026-12-05 起由 `private_app/daily_risk.py` 呼叫 |
 | `experiments/portfolio_beta.py` | 持倉加權 Beta(占比分母是持倉總市值),以及從每月還原股價算個股 Beta;不抓資料。公開和私人網頁共用 |
 | `experiments/check_fx_margin.py` | 外匯餘額保證金驗算(照 IBKR 知識庫 KB970 範例;只驗官方範例那一種情況,折減率由呼叫者給) |
 | `experiments/guardrail.py` | 程式版前端護欄(詞表比對、隨機標籤隔離、LLM 輸出格式錯誤時封鎖);不呼叫模型,詞表由呼叫者給 |
@@ -45,7 +46,7 @@
 ## 怎麼跑
 
 ```
-python -m unittest experiments.test_check_margin experiments.test_stress_margin experiments.test_check_facts experiments.test_check_fx_margin experiments.test_guardrail experiments.test_cross_check experiments.test_risk_coefficient experiments.test_portfolio_beta webapp.test_logic private_app.test_private_app -v
+python -m unittest experiments.test_check_margin experiments.test_stress_margin experiments.test_check_facts experiments.test_check_fx_margin experiments.test_guardrail experiments.test_cross_check experiments.test_risk_coefficient experiments.test_portfolio_beta webapp.test_logic private_app.test_private_app private_app.test_daily_risk -v
 python experiments/check_margin.py summary.json
 python experiments/check_facts.py
 ```
@@ -76,7 +77,7 @@ python experiments/check_facts.py
 
 ## 還沒決定、不要自己決定
 
-- 個股 Beta 的算法(暫用 SPY、24～60 個月月報酬)是否定案;維持率和風險係數要不要放進每日排程。
+- (無)每日風險係數的資料來源已於 2026-12-05 決定:自動向 Yahoo 抓;`private_app/daily_risk.py` 已寫好,2026-12-05 已接上 07:30 排程,手動執行一次成功。
 - 期末主體是否確定用 Claude Code(`ibkr-agent`)。
 - 練習網頁寫進哪一份 Sheet、欄位格式(待問老師);每日比例能不能放進共用 Sheet。
 

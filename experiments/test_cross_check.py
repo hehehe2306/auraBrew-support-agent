@@ -51,6 +51,25 @@ class Export(unittest.TestCase):
         self.assertIsNone(e["leverage"])
 
 
+class MaintenanceRatio(unittest.TestCase):
+    def test_ratio_matches_hand_calculation(self):
+        e = cc.export(summary(), "2026-12-06")
+        self.assertEqual(e["maintenance_ratio_pct"], 266.6667)  # 100000 / 37500
+        self.assertEqual(e["maintenance_ratio_status"], "ok")
+
+    def test_zero_maintenance_margin_is_not_applicable(self):
+        e = cc.export(summary(maintenance_margin=0.0), "2026-12-06")
+        self.assertIsNone(e["maintenance_ratio_pct"])
+        self.assertEqual(e["maintenance_ratio_status"], "na")
+
+    def test_missing_field_is_missing(self):
+        s = summary()
+        del s["equity_with_loan_value"]
+        e = cc.export(s, "2026-12-06")
+        self.assertIsNone(e["maintenance_ratio_pct"])
+        self.assertEqual(e["maintenance_ratio_status"], "missing")
+
+
 class Compare(unittest.TestCase):
     def setUp(self):
         self.audit = cc.export(summary(), "2026-11-24")
