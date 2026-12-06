@@ -37,6 +37,30 @@ class Coefficient(unittest.TestCase):
         self.assertIsNone(rc.coefficient(near_break(net_liquidation=0.0), 1.5))
 
 
+class Range(unittest.TestCase):
+    def test_range_is_leverage_times_each_end(self):
+        # 槓桿 3：Beta 0.6 ～ 1.4 → 1.8 ～ 4.2
+        low, high = rc.coefficient_range(near_break(), 0.6, 1.4)
+        self.assertAlmostEqual(low, 1.8)
+        self.assertAlmostEqual(high, 4.2)
+
+    def test_no_upper_limit_stays_none(self):
+        low, high = rc.coefficient_range(near_break(), 0.6, None)
+        self.assertAlmostEqual(low, 1.8)
+        self.assertIsNone(high)
+
+    def test_non_positive_nlv_is_none_for_both(self):
+        self.assertEqual(rc.coefficient_range(near_break(net_liquidation=0.0), 0.6, 1.4), (None, None))
+
+    def test_negative_beta_is_out_of_model_but_zero_and_positive_are_not(self):
+        self.assertIn("超出簡化模型", rc.out_of_model_reason(-0.2))
+        for beta in (0.0, 0.3, 2.0):
+            self.assertIsNone(rc.out_of_model_reason(beta))
+
+    def test_negative_beta_keeps_its_sign(self):
+        self.assertAlmostEqual(rc.coefficient(near_break(), -0.5), -1.5)
+
+
 class MarketDrop(unittest.TestCase):
     def test_matches_hand_calculation(self):
         # 持倉跌 15000/215000 = 6.98% 歸零；Beta 1.5 時大盤跌 4.65% 就到

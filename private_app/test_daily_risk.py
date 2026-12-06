@@ -69,6 +69,49 @@ class Risk(unittest.TestCase):
             self.assertEqual(r["risk_status"], "na")
             self.assertEqual(client.calls, [])
 
+    def test_stock_without_beta_gives_ranges_and_no_single_number(self):
+        # ZZA Beta 1.0 占 50%，NEW 18 個月、上限 2.0 占 50%：Beta 0.5 ～ 1.5，槓桿 3 → 係數 1.5 ～ 4.5
+        client = fake_market(NEW=prices(18, beta=2.0))
+        r = run({"positions": [position(value=150000.0), position("NEW", value=150000.0)]}, client)
+        d = 15000 / 215000
+        self.assertEqual(r["risk_status"], "partial")
+        self.assertIsNone(r["weighted_beta"])
+        self.assertIsNone(r["risk_coefficient"])
+        self.assertEqual(r["coverage_pct"], 50.0)
+        self.assertEqual((r["risk_coefficient_low"], r["risk_coefficient_high"]), (1.5, 4.5))
+        self.assertEqual(r["market_drop_pct_min"], round(d / 1.5 * 100, 4))  # Beta 高 → 大盤跌得少就到
+        self.assertEqual(r["market_drop_pct_max"], round(d / 0.5 * 100, 4))
+        self.assertEqual(r["beta_min_months"], 30)
+
+    def test_no_upper_limit_leaves_the_fast_end_empty(self):
+        client = fake_market(NEW=prices(10))
+        r = run({"positions": [position(value=150000.0), position("NEW", value=150000.0)]}, client)
+        self.assertEqual(r["risk_status"], "partial")
+        self.assertEqual(r["risk_coefficient_low"], 1.5)
+        self.assertIsNone(r["risk_coefficient_high"])
+        self.assertIsNone(r["market_drop_pct_min"])
+        self.assertEqual(r["market_drop_pct_max"], round(15000 / 215000 / 0.5 * 100, 4))
+
+    def test_partial_output_has_no_symbols_or_amounts(self):
+        client = fake_market(NEW=prices(18, beta=2.0))
+        r = run({"positions": [position(value=150000.0), position("NEW", value=150000.0)]}, client)
+        text = json.dumps(r, ensure_ascii=False)
+        for secret in ("ZZA", "NEW", "150000", "300000"):
+            self.assertNotIn(secret, text)
+
+    def test_negative_weighted_beta_is_out_of_model_with_signed_coefficient_and_no_drop(self):
+        r = run({"positions": [position()]}, fake_market(ZZA=prices(30, beta=-0.5)))
+        self.assertEqual(r["risk_status"], "out_of_model")
+        self.assertEqual(r["weighted_beta"], -0.5)
+        self.assertEqual(r["risk_coefficient"], -1.5)
+        self.assertIsNone(r["market_drop_pct"])
+        self.assertIn("超出簡化模型", r["risk_note"])
+
+    def test_output_fields_are_the_same_for_every_status(self):
+        keys = {frozenset(run({"positions": [position()]}).keys()), frozenset(run(None).keys()),
+                frozenset(run({"positions": []}).keys())}
+        self.assertEqual(len(keys), 1)
+
     def test_no_positions_is_not_applicable_and_no_file_is_missing(self):
         self.assertEqual(run({"positions": []})["risk_status"], "na")
         self.assertEqual(run(None)["risk_status"], "missing")

@@ -134,6 +134,81 @@ class StockBeta(unittest.TestCase):
         p = {"2026-10-30": 1.0, "2026-11-30": 2.0, "2026-12-01": 3.0}
         self.assertEqual(sorted(pb.complete_months(p, "2026-12")), ["2026-10-30", "2026-11-30"])
 
+    def test_r2_is_one_for_exact_relation_and_lower_with_noise(self):
+        self.assertAlmostEqual(pb.beta_from_prices(prices(60, beta=1.5), prices(60))["r2"], 1.0)
+        # 大盤報酬 10%、-10%、20%；股票報酬 20%、-20%、10%：r2 = cov² / (var_m × var_s)
+        d = month_ends(4)
+        market = dict(zip(d, (100, 110, 99, 118.8)))
+        stock = dict(zip(d, (100, 120, 96, 105.6)))
+        r2 = pb.beta_from_prices(stock, market, min_months=3)["r2"]
+        mean_s = (0.2 - 0.2 + 0.1) / 3
+        var_s = (0.2 - mean_s) ** 2 + (-0.2 - mean_s) ** 2 + (0.1 - mean_s) ** 2
+        self.assertAlmostEqual(r2, (0.0533333333 ** 2) / (0.0466666667 * var_s), places=6)
+        self.assertLess(r2, 1.0)
+
+    def test_r2_is_none_when_stock_never_moves(self):
+        flat = {d: 100.0 for d in month_ends(61)}
+        self.assertIsNone(pb.beta_from_prices(flat, prices(60))["r2"])
+
+
+class VolRatio(unittest.TestCase):
+    def test_equals_abs_beta_when_returns_are_exact_multiples(self):
+        # 股票報酬 = Beta × 大盤報酬，所以標準差比 = |Beta|；18 個月不夠算 Beta，但夠算上限
+        with self.assertRaises(pb.BetaError):
+            pb.beta_from_prices(prices(18, beta=-1.5), prices(60))
+        r = pb.vol_ratio_from_prices(prices(18, beta=-1.5), prices(60))
+        self.assertAlmostEqual(r["ratio"], 1.5)
+        self.assertEqual(r["months"], 18)
+
+    def test_bounds_beta_inside_the_same_sample_even_when_not_exact(self):
+        # 小例子：Beta = 8/7，相關係數 < 1，所以波動度比一定 >= |Beta|
+        d = month_ends(4)
+        market = dict(zip(d, (100, 110, 99, 118.8)))
+        stock = dict(zip(d, (100, 120, 96, 105.6)))
+        beta = pb.beta_from_prices(stock, market, min_months=3)["beta"]
+        ratio = pb.vol_ratio_from_prices(stock, market, min_months=3)["ratio"]
+        self.assertGreaterEqual(ratio, abs(beta))
+
+    def test_12_returns_is_enough_but_11_is_not(self):
+        self.assertEqual(pb.vol_ratio_from_prices(prices(12), prices(60))["months"], 12)
+        with self.assertRaisesRegex(pb.BetaError, "11"):
+            pb.vol_ratio_from_prices(prices(11), prices(60))
+
+    def test_stale_stock_and_flat_market_are_rejected(self):
+        with self.assertRaisesRegex(pb.BetaError, "最新月份"):
+            pb.vol_ratio_from_prices(prices(40, last=(2026, 10)), prices(60))
+        with self.assertRaisesRegex(pb.BetaError, "大盤"):
+            pb.vol_ratio_from_prices(prices(30), {d: 100.0 for d in month_ends(61)})
+
+
+class Range(unittest.TestCase):
+    def test_complete_holdings_give_one_number_and_full_coverage(self):
+        r = pb.weighted_beta_range([("甲", 60, 1.8, None), ("乙", 40, 0.9, None)])
+        self.assertTrue(r["complete"])
+        self.assertAlmostEqual(r["low"], 1.44)
+        self.assertAlmostEqual(r["high"], 1.44)
+        self.assertAlmostEqual(r["coverage"], 1.0)
+
+    def test_missing_beta_counts_as_zero_at_the_low_end_and_upper_bound_at_the_high_end(self):
+        # 低：60% × 1.0 + 40% × 0 = 0.6；高：0.6 + 40% × 2.0 = 1.4
+        r = pb.weighted_beta_range([("甲", 60, 1.0, None), ("乙", 40, None, 2.0)])
+        self.assertFalse(r["complete"])
+        self.assertAlmostEqual(r["low"], 0.6)
+        self.assertAlmostEqual(r["high"], 1.4)
+        self.assertAlmostEqual(r["coverage"], 0.6)
+        self.assertEqual(r["missing"], 1)
+
+    def test_any_missing_upper_bound_means_no_upper_limit(self):
+        r = pb.weighted_beta_range([("甲", 50, None, 2.0), ("乙", 30, None, None), ("丙", 20, 1.0, None)])
+        self.assertAlmostEqual(r["low"], 0.2)
+        self.assertIsNone(r["high"])
+        self.assertAlmostEqual(r["coverage"], 0.2)
+
+    def test_nothing_known_is_zero_coverage(self):
+        r = pb.weighted_beta_range([("甲", 100, None, 1.5)])
+        self.assertEqual((r["low"], r["coverage"]), (0.0, 0.0))
+        self.assertAlmostEqual(r["high"], 1.5)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -119,12 +119,62 @@ class Calculate(unittest.TestCase):
         self.assertEqual(out["errors"], [])
         self.assertEqual(api.calls, ["SPY", "BRK-B"])
 
-    def test_one_unusable_stock_means_no_weighted_beta(self):
-        out, _ = self.calc({"SPY": prices(60), "AAA": prices(60), "NEW": prices(10)}, [("AAA", "50"), ("NEW", "50")])
+    def test_stock_without_beta_gives_a_range_not_a_single_number(self):
+        # AAA Beta 1.0 占 50%；NEW 只有 18 個月，樣本內參考上限 2.0 → 區間 0.5 ～ 1.5，槓桿 2 → 1.0 ～ 3.0
+        out, api = self.calc({"SPY": prices(60), "AAA": prices(60), "NEW": prices(18, beta=2.0)},
+                             [("AAA", "50"), ("NEW", "50")], "2")
+        self.assertEqual(out["errors"], [])
         self.assertIsNone(out["beta"])
         self.assertIsNone(out["risk_coefficient"])
-        self.assertIn("NEW", out["errors"][0])
-        self.assertIn("10", out["errors"][0])
+        self.assertAlmostEqual(out["beta_range"][0], 0.5)
+        self.assertAlmostEqual(out["beta_range"][1], 1.5)
+        self.assertAlmostEqual(out["coefficient_range"][0], 1.0)
+        self.assertAlmostEqual(out["coefficient_range"][1], 3.0)
+        self.assertAlmostEqual(out["coverage"], 0.5)
+        self.assertEqual([r["symbol"] for r in out["rows"]], ["AAA"])
+        self.assertEqual([r["symbol"] for r in out["missing"]], ["NEW"])
+        self.assertAlmostEqual(out["missing"][0]["upper"], 2.0)
+        self.assertIn("18", out["missing"][0]["reason"])
+        self.assertEqual(api.calls, ["SPY", "AAA", "NEW"])
+
+    def test_fewer_than_12_months_has_no_upper_limit(self):
+        out, _ = self.calc({"SPY": prices(60), "AAA": prices(60), "NEW": prices(10)}, [("AAA", "50"), ("NEW", "50")], "2")
+        self.assertIsNone(out["missing"][0]["upper"])
+        self.assertAlmostEqual(out["beta_range"][0], 0.5)
+        self.assertIsNone(out["beta_range"][1])
+        self.assertIsNone(out["coefficient_range"][1])
+
+    def test_delisted_stock_is_missing_with_no_upper_limit(self):
+        out, _ = self.calc({"SPY": prices(60), "AAA": prices(60), "OLD": prices(50, last=(2026, 10))},
+                           [("AAA", "50"), ("OLD", "50")])
+        self.assertIn("最新月份", out["missing"][0]["reason"])
+        self.assertIsNone(out["missing"][0]["upper"])
+
+    def test_all_stocks_have_beta_means_no_range(self):
+        out, _ = self.calc({"SPY": prices(60), "AAA": prices(60, beta=1.5)}, [("AAA", "100")], "2")
+        self.assertIsNone(out["beta_range"])
+        self.assertEqual(out["missing"], [])
+        self.assertAlmostEqual(out["coverage"], 1.0)
+
+    def test_r2_is_reported_for_stocks_with_beta(self):
+        out, _ = self.calc({"SPY": prices(60), "AAA": prices(60, beta=1.5)}, [("AAA", "100")])
+        self.assertAlmostEqual(out["rows"][0]["r2"], 1.0)
+
+    def test_page_shows_range_and_assumptions_but_no_single_number(self):
+        out, _ = self.calc({"SPY": prices(60), "AAA": prices(60), "NEW": prices(18, beta=2.0)},
+                           [("AAA", "50"), ("NEW", "50")], "2")
+        page = app.render_result(out)
+        self.assertIn("持倉加權 Beta 區間：0.50 ～ 1.50", page)
+        self.assertIn("風險係數區間：1.00 ～ 3.00", page)
+        self.assertIn("不是保證", page)
+        self.assertNotIn("持倉加權 Beta：", page)
+        self.assertNotIn("風險係數（槓桿", page)
+
+    def test_negative_weighted_beta_keeps_sign_and_is_flagged_out_of_model(self):
+        out, _ = self.calc({"SPY": prices(60), "AAA": prices(60, beta=-0.5)}, [("AAA", "100")], "2")
+        self.assertAlmostEqual(out["beta"], -0.5)
+        self.assertAlmostEqual(out["risk_coefficient"], -1.0)
+        self.assertIn("超出簡化模型", app.render_result(out))
 
     def test_data_error_stops_further_lookups(self):
         out, api = self.calc({"SPY": prices(60), "AAA": json.dumps({"Note": "x"}).encode(), "BBB": prices(60)},

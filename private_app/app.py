@@ -17,7 +17,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from experiments import portfolio_beta  # noqa: E402
+from experiments import portfolio_beta, risk_coefficient  # noqa: E402
 from private_app import market_data  # noqa: E402
 
 HOST, PORT = "127.0.0.1", 8765
@@ -44,9 +44,13 @@ def parse_leverage(text):
 def calculate(client, raw_rows, leverage_raw, current_month):
     """raw_rows：[(代號, 占比文字), ...]。先檢查所有輸入，有錯就不查資料（不用掉額度）。
 
-    任何一檔算不出來，就不給加權 Beta，也不會把它的占比分給其他股票。
+    某一檔 Beta 算不出來（不足 24 個月、已下市等）時不補值，也不會把它的占比分給其他股票：
+    它放進 out["missing"]（附樣本內參考上限，不足 12 個月就沒有），整體不給單一數字，
+    改給 out["beta_range"]（低, 高；高可能是 None）和 out["coefficient_range"]。
+    代號格式錯、查不到資料等輸入或連線問題仍是 errors，整體不計算。
     """
-    out = {"errors": [], "rows": [], "beta": None, "risk_coefficient": None}
+    out = {"errors": [], "rows": [], "missing": [], "beta": None, "risk_coefficient": None,
+           "coverage": None, "beta_range": None, "coefficient_range": None}
     cleaned = [((s or "").strip().upper().replace(".", "-"), w) for s, w in raw_rows]
     rows, errors = portfolio_beta.parse_weights(cleaned)
     errors += [f"第 {i} 檔：代號格式不對，只支援美股代號（例如 AAPL、BRK.B）"
@@ -55,6 +59,7 @@ def calculate(client, raw_rows, leverage_raw, current_month):
     out["errors"] = errors + leverage_errors
     if out["errors"]:
         return out
+    entries = []  # (代號, 占比, Beta 或 None, 樣本內參考上限 或 None)，照輸入順序
     try:
         market = portfolio_beta.complete_months(client.monthly(MARKET), current_month)
         for symbol, weight in rows:
@@ -62,16 +67,31 @@ def calculate(client, raw_rows, leverage_raw, current_month):
             try:
                 result = portfolio_beta.beta_from_prices(stock, market)
             except portfolio_beta.BetaError as exc:
-                out["errors"].append(f"{symbol}：{exc}")
+                try:
+                    bound = portfolio_beta.vol_ratio_from_prices(stock, market)
+                except portfolio_beta.BetaError:
+                    bound = None
+                out["missing"].append({"symbol": symbol, "weight": weight, "reason": str(exc),
+                                       "upper": None if bound is None else bound["ratio"],
+                                       "upper_months": None if bound is None else bound["months"]})
+                entries.append((symbol, weight, None, None if bound is None else bound["ratio"]))
             else:
                 out["rows"].append({"symbol": symbol, "weight": weight, **result})
+                entries.append((symbol, weight, result["beta"], None))
     except market_data.DataError as exc:
         out["errors"].append(str(exc))
     if out["errors"]:
         return out
-    out["beta"] = portfolio_beta.weighted_beta([(r["symbol"], r["weight"], r["beta"]) for r in out["rows"]])
-    if leverage is not None:
-        out["risk_coefficient"] = leverage * out["beta"]
+    rng = portfolio_beta.weighted_beta_range(entries)
+    out["coverage"] = rng["coverage"]
+    if rng["complete"]:
+        out["beta"] = rng["low"]
+        if leverage is not None:
+            out["risk_coefficient"] = leverage * out["beta"]
+    else:
+        out["beta_range"] = (rng["low"], rng["high"])
+        if leverage is not None:
+            out["coefficient_range"] = (leverage * rng["low"], None if rng["high"] is None else leverage * rng["high"])
     return out
 
 
@@ -96,15 +116,41 @@ def render_result(out):
         for r in out["rows"]:
             short = r["months"] < portfolio_beta.MAX_MONTHS
             months = f'{r["months"]} 個月' + ("（不足 60，較不穩定）" if short else "")
-            body += (f'<tr><td>{e(r["symbol"])}</td><td>{r["weight"]:g}%</td><td>{r["beta"]:.2f}</td>'
+            r2 = "—" if r.get("r2") is None else f'{r["r2"]:.2f}'
+            body += (f'<tr><td>{e(r["symbol"])}</td><td>{r["weight"]:g}%</td><td>{r["beta"]:.2f}</td><td>{r2}</td>'
                      f'<td class="{"short" if short else ""}">{months}</td>'
                      f'<td>{e(r["start"])}～{e(r["end"])}</td><td>{r["weight"] / 100 * r["beta"]:.4f}</td></tr>')
-        parts.append("<table><thead><tr><th>代號</th><th>占比</th><th>Beta</th><th>用了幾個月</th>"
+        parts.append("<table><thead><tr><th>代號</th><th>占比</th><th>Beta</th><th>R²</th><th>用了幾個月</th>"
                      f"<th>報酬期間</th><th>占比 × Beta</th></tr></thead><tbody>{body}</tbody></table>")
+    if out.get("missing"):
+        body = ""
+        for r in out["missing"]:
+            upper = ("沒有（月數太少，不給上限）" if r["upper"] is None
+                     else f'{r["upper"]:.2f}（用 {r["upper_months"]} 個月的波動度比）')
+            body += (f'<tr><td>{e(r["symbol"])}</td><td>{r["weight"]:g}%</td>'
+                     f'<td>{e(r["reason"])}</td><td>{e(upper)}</td></tr>')
+        parts.append('<div class="error" role="alert">這幾檔沒有 Beta，所以不給單一數字，只給區間。'
+                     "不會補一個預設值，也不會把它的占比分給其他股票。</div>"
+                     "<table><thead><tr><th>代號</th><th>占比</th><th>為什麼沒有 Beta</th>"
+                     f"<th>樣本內參考上限（|Beta| ≤）</th></tr></thead><tbody>{body}</tbody></table>")
     if out["beta"] is not None:
         parts.append(f'<p class="big">持倉加權 Beta：{out["beta"]:.2f}</p>')
         if out["risk_coefficient"] is not None:
             parts.append(f'<p class="big">風險係數（槓桿 × 持倉加權 Beta）：{out["risk_coefficient"]:.2f}</p>')
+    if out.get("beta_range") is not None:
+        low, high = out["beta_range"]
+        high_text = "沒有上限" if high is None else f"{high:.2f}"
+        parts.append(f'<p class="big">持倉加權 Beta 區間：{low:.2f} ～ {high_text}'
+                     f'（有 Beta 的持倉占 {out["coverage"] * 100:.0f}%）</p>')
+        if out["coefficient_range"] is not None:
+            c_low, c_high = out["coefficient_range"]
+            c_high_text = "沒有上限" if c_high is None else f"{c_high:.2f}"
+            parts.append(f'<p class="big">風險係數區間：{c_low:.2f} ～ {c_high_text}</p>')
+        parts.append('<div class="note">下限：缺 Beta 的持倉以 0 計，這是假設缺的 Beta 不是負的，不是事實。'
+                     "上限：缺 Beta 的持倉以「樣本內參考上限」計；它只界住那一段樣本的 Beta，"
+                     "不是未來的 Beta，也不是保證。</div>")
+    if out["beta"] is not None and out["beta"] < 0:
+        parts.append(f'<div class="error" role="alert">{e(risk_coefficient.out_of_model_reason(out["beta"]))}</div>')
     return f'<section aria-live="polite"><h2>結果</h2>{"".join(parts)}</section>'
 
 
